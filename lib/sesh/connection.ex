@@ -52,6 +52,12 @@ defmodule Sesh.Connection do
     end
   end
 
+  def close(%__MODULE__{conn: conn} = connection) when not is_nil(conn) do
+    :ok = ssh().close(connection.conn)
+
+    {:ok, %{connection | conn: nil}}
+  end
+
   defp user_dir do
     Path.join(System.user_home!(), ".ssh")
   end
