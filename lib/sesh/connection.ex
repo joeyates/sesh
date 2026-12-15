@@ -4,6 +4,7 @@ defmodule Sesh.Connection do
   """
 
   alias Sesh.ConnectionInfo
+  alias Sesh.OutputCollector
 
   @enforce_keys [:connection_info]
   defstruct [
@@ -58,9 +59,39 @@ defmodule Sesh.Connection do
     {:ok, %{connection | conn: nil}}
   end
 
+  def exec(%__MODULE__{} = connection, command) when is_binary(command) do
+    {:ok, chan} = ssh_connection().session_channel(connection.conn, :infinity)
+    :success = ssh_connection().exec(connection.conn, chan, to_charlist(command), :infinity)
+    collect(connection, chan, %OutputCollector{})
+  end
+
+  defp collect(connection, chan, collector) do
+    conn = connection.conn
+
+    receive do
+      {:ssh_cm, ^conn, {:data, ^chan, 0, data}} ->
+        collect(connection, chan, OutputCollector.stdout(collector, data))
+
+      {:ssh_cm, ^conn, {:data, ^chan, 1, data}} ->
+        collect(connection, chan, OutputCollector.stderr(collector, data))
+
+      {:ssh_cm, ^conn, {:eof, ^chan}} ->
+        collect(connection, chan, collector)
+
+      {:ssh_cm, ^conn, {:exit_status, ^chan, status}} ->
+        collect(connection, chan, OutputCollector.status(collector, status))
+
+      {:ssh_cm, ^conn, {:closed, ^chan}} ->
+        {:ok, OutputCollector.to_result(collector)}
+    end
+  end
+
   defp user_dir do
     Path.join(System.user_home!(), ".ssh")
   end
 
+  ############################################
+  # Dependencies mocked in test
   defp ssh, do: Application.get_env(:sesh, :ssh, :ssh)
+  defp ssh_connection, do: Application.get_env(:sesh, :ssh_connection, :ssh_connection)
 end
