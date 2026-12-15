@@ -120,15 +120,32 @@ defmodule Sesh.Connection do
   There is no timeout: the call blocks until the remote command finishes.
   The output arrives as messages in the calling process's mailbox.
 
-  Raises `MatchError` if a session channel cannot be opened or the server
-  refuses to run the command.
+  Returns `{:error, reason}` if a session channel cannot be opened, or if
+  the command cannot be started. When the server refuses to run the
+  command, `reason` is `:exec_failed`. Otherwise it is the reason given
+  by `:ssh_connection`.
   """
-  @spec exec(t(), String.t()) :: {:ok, Sesh.Result.t()}
+  @spec exec(t(), String.t()) :: {:ok, Sesh.Result.t()} | {:error, term()}
   def exec(%__MODULE__{} = connection, command) when is_binary(command) do
-    {:ok, chan} = ssh_connection().session_channel(connection.conn, :infinity)
-    :success = ssh_connection().exec(connection.conn, chan, to_charlist(command), :infinity)
-    collect(connection, chan, %OutputCollector{})
+    with {:ok, chan} <- ssh_connection().session_channel(connection.conn, :infinity),
+         :ok <- start(connection, chan, command) do
+      collect(connection, chan, %OutputCollector{})
+    end
   end
+
+  defp start(connection, chan, command) do
+    case ssh_connection().exec(connection.conn, chan, to_charlist(command), :infinity) do
+      :success ->
+        :ok
+
+      failure ->
+        ssh_connection().close(connection.conn, chan)
+        {:error, exec_error_reason(failure)}
+    end
+  end
+
+  defp exec_error_reason(:failure), do: :exec_failed
+  defp exec_error_reason({:error, reason}), do: reason
 
   defp collect(connection, chan, collector) do
     conn = connection.conn

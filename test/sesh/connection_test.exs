@@ -106,6 +106,26 @@ defmodule Sesh.ConnectionTest do
       {:ok, %Result{status: 127}} = exec(connection, "pwd")
     end
 
+    test "returns an error if the server refuses the command", %{connection: connection} do
+      expect(MockErlangSshConnection, :exec, fn @conn, @channel, _command, :infinity ->
+        :failure
+      end)
+
+      expect(MockErlangSshConnection, :close, fn @conn, @channel -> :ok end)
+
+      {:error, :exec_failed} = exec(connection, "pwd")
+    end
+
+    test "returns an error if the command cannot be started", %{connection: connection} do
+      expect(MockErlangSshConnection, :exec, fn @conn, @channel, _command, :infinity ->
+        {:error, :closed}
+      end)
+
+      expect(MockErlangSshConnection, :close, fn @conn, @channel -> :ok end)
+
+      {:error, :closed} = exec(connection, "pwd")
+    end
+
     defp respond(streams_and_data, status) do
       for {stream, data} <- streams_and_data do
         send(self(), {:ssh_cm, @conn, {:data, @channel, stream, data}})
@@ -114,6 +134,20 @@ defmodule Sesh.ConnectionTest do
       send(self(), {:ssh_cm, @conn, {:eof, @channel}})
       send(self(), {:ssh_cm, @conn, {:exit_status, @channel, status}})
       send(self(), {:ssh_cm, @conn, {:closed, @channel}})
+    end
+  end
+
+  describe "exec/2 when no session channel can be opened" do
+    test "returns an error" do
+      info = %ConnectionInfo{host: "example.com"}
+      {:ok, connection} = new(info)
+      connection = %{connection | conn: @conn}
+
+      expect(MockErlangSshConnection, :session_channel, fn @conn, :infinity ->
+        {:error, :timeout}
+      end)
+
+      {:error, :timeout} = exec(connection, "pwd")
     end
   end
 end
