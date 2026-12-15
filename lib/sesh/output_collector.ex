@@ -1,6 +1,8 @@
 defmodule Sesh.OutputCollector do
   @moduledoc false
 
+  alias Sesh.Result
+
   defstruct [:status, stdout: [], stderr: []]
 
   @doc ~S"""
@@ -36,5 +38,23 @@ defmodule Sesh.OutputCollector do
   """
   def status(%__MODULE__{} = collector, status) when is_integer(status) do
     %{collector | status: status}
+  end
+
+  @doc ~S"""
+  Transform into a Result.
+
+    iex> to_result(%Sesh.OutputCollector{stdout: [~c' there!', ~c'Hi'], stderr: [~c'Failed!'], status: 1})
+    %Sesh.Result{stdout: "Hi there!", stderr: "Failed!", status: 1}
+  """
+  def to_result(%__MODULE__{} = collector) do
+    stdout = as_string(collector.stdout)
+    stderr = as_string(collector.stderr)
+    %Result{status: collector.status, stdout: stdout, stderr: stderr}
+  end
+
+  defp as_string(parts) do
+    parts
+    |> Enum.reverse()
+    |> IO.iodata_to_binary()
   end
 end
