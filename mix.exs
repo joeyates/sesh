@@ -35,7 +35,7 @@ defmodule Sesh.MixProject do
       source_ref: "v#{@version}",
       source_url: "https://github.com/joeyates/sesh",
       main: "readme",
-      extras: ["README.md"],
+      extras: ["README.md", "CHANGELOG.md"],
       groups_for_modules: [
         Core: [
           Sesh,
