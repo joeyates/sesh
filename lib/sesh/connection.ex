@@ -39,6 +39,8 @@ defmodule Sesh.Connection do
       for example for a password or to accept an unknown host key.
       Defaults to `false`.
 
+  ## Examples
+
       iex> alias Sesh.Connection
       iex> alias Sesh.ConnectionInfo
       iex> info = %ConnectionInfo{host: "example.com"}
