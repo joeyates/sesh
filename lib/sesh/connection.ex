@@ -73,14 +73,24 @@ defmodule Sesh.Connection do
   def connect(%__MODULE__{} = connection) do
     user_dir = connection.connection_info.user_dir || user_dir()
 
+    opts = [
+      silently_accept_hosts: connection.silently_accept_hosts,
+      user_dir: to_charlist(user_dir),
+      user_interaction: connection.user_interaction
+    ]
+
+    opts =
+      if connection.connection_info.user do
+        Keyword.put(opts, :user, to_charlist(connection.connection_info.user))
+      else
+        opts
+      end
+
     with {:ok, conn} <-
            ssh().connect(
              to_charlist(connection.connection_info.host),
              connection.connection_info.port,
-             silently_accept_hosts: connection.silently_accept_hosts,
-             user: to_charlist(connection.connection_info.user),
-             user_dir: to_charlist(user_dir),
-             user_interaction: connection.user_interaction
+             opts
            ) do
       {:ok, %{connection | conn: conn}}
     end
