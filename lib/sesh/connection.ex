@@ -35,4 +35,26 @@ defmodule Sesh.Connection do
       }
     }
   end
+
+  def connect(%__MODULE__{} = connection) do
+    user_dir = connection.connection_info.user_dir || user_dir()
+
+    with {:ok, conn} <-
+           ssh().connect(
+             to_charlist(connection.connection_info.host),
+             connection.connection_info.port,
+             silently_accept_hosts: connection.silently_accept_hosts,
+             user: to_charlist(connection.connection_info.user),
+             user_dir: to_charlist(user_dir),
+             user_interaction: connection.user_interaction
+           ) do
+      {:ok, %{connection | conn: conn}}
+    end
+  end
+
+  defp user_dir do
+    Path.join(System.user_home!(), ".ssh")
+  end
+
+  defp ssh, do: Application.get_env(:sesh, :ssh, :ssh)
 end
