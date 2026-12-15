@@ -18,6 +18,8 @@ defmodule Sesh.MixProject do
   end
 
   defp deps do
-    []
+    [
+      {:mox, "~> 1.3.2", only: :test}
+    ]
   end
 end
