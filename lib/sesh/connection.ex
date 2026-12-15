@@ -1,10 +1,20 @@
 defmodule Sesh.Connection do
   @moduledoc """
   Represents an ssh connection and implements operations on the connection.
+
+  A connection is created with `new/2`, opened with `connect/1`, used to run
+  commands with `exec/2` and closed with `close/1`. See `Sesh` for an example.
   """
 
   alias Sesh.ConnectionInfo
   alias Sesh.OutputCollector
+
+  @type t :: %__MODULE__{
+          conn: :ssh.connection_ref() | nil,
+          connection_info: ConnectionInfo.t(),
+          silently_accept_hosts: boolean(),
+          user_interaction: boolean()
+        }
 
   @enforce_keys [:connection_info]
   defstruct [
@@ -17,12 +27,25 @@ defmodule Sesh.Connection do
   @doc ~S"""
   Creates a connection structure.
 
-    iex> alias Sesh.Connection
-    iex> alias Sesh.ConnectionInfo
-    iex> info = %ConnectionInfo{host: "example.com"}
-    iex> new(info)
-    {:ok, %Connection{conn: nil, connection_info: %ConnectionInfo{host: "example.com"}}}
+  This does not open the connection: call `connect/1` to do that.
+
+  ## Options
+
+  `opts` is a map, which may contain:
+
+    * `:silently_accept_hosts` - when `true`, accept host keys that are
+      not in `known_hosts` without asking. Defaults to `false`.
+    * `:user_interaction` - when `true`, allow `:ssh` to prompt the user,
+      for example for a password or to accept an unknown host key.
+      Defaults to `false`.
+
+      iex> alias Sesh.Connection
+      iex> alias Sesh.ConnectionInfo
+      iex> info = %ConnectionInfo{host: "example.com"}
+      iex> new(info)
+      {:ok, %Connection{conn: nil, connection_info: %ConnectionInfo{host: "example.com"}}}
   """
+  @spec new(ConnectionInfo.t(), map()) :: {:ok, t()}
   def new(%ConnectionInfo{} = info, opts \\ %{}) do
     silently_accept_hosts = Map.get(opts, :silently_accept_hosts, false)
     user_interaction = Map.get(opts, :user_interaction, false)
@@ -37,6 +60,16 @@ defmodule Sesh.Connection do
     }
   end
 
+  @doc """
+  Opens the ssh connection.
+
+  If `:user_dir` is not set in the connection's `Sesh.ConnectionInfo`,
+  keys and `known_hosts` are read from `~/.ssh`.
+
+  Returns `{:ok, connection}` with the connection open, or
+  `{:error, reason}` as returned by `:ssh.connect/3`.
+  """
+  @spec connect(t()) :: {:ok, t()} | {:error, term()}
   def connect(%__MODULE__{} = connection) do
     user_dir = connection.connection_info.user_dir || user_dir()
 
@@ -53,12 +86,34 @@ defmodule Sesh.Connection do
     end
   end
 
+  @doc """
+  Closes an open connection.
+
+  Returns `{:ok, connection}`, where the connection can be opened again
+  with `connect/1`. Raises `FunctionClauseError` if the connection is
+  not open.
+  """
+  @spec close(t()) :: {:ok, t()}
   def close(%__MODULE__{conn: conn} = connection) when not is_nil(conn) do
     :ok = ssh().close(connection.conn)
 
     {:ok, %{connection | conn: nil}}
   end
 
+  @doc """
+  Runs `command` on the remote host and waits for it to finish.
+
+  Returns `{:ok, result}`, where `result` is a `Sesh.Result` holding the
+  command's output and exit status. A command that exits with a non-zero
+  status still returns `{:ok, result}`: check `result.status`.
+
+  There is no timeout: the call blocks until the remote command finishes.
+  The output arrives as messages in the calling process's mailbox.
+
+  Raises `MatchError` if a session channel cannot be opened or the server
+  refuses to run the command.
+  """
+  @spec exec(t(), String.t()) :: {:ok, Sesh.Result.t()}
   def exec(%__MODULE__{} = connection, command) when is_binary(command) do
     {:ok, chan} = ssh_connection().session_channel(connection.conn, :infinity)
     :success = ssh_connection().exec(connection.conn, chan, to_charlist(command), :infinity)

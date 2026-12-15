@@ -38,7 +38,9 @@ defmodule Sesh.MixProject do
       extras: ["README.md"],
       groups_for_modules: [
         Core: [
+          Sesh,
           Sesh.Connection,
+          Sesh.ConnectionInfo,
           Sesh.Result
         ]
       ]
